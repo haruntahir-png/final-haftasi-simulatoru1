@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Final Haftası Simülatörü — Pixel Edition</title>
+
+  <!-- Tailwind and Pixel Font -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --hud-bg: rgba(10,10,12,0.85);
+      --neon: #7c3aed;
+      --neon-2: #06b6d4;
+      --pixel-border: #0f172a;
+    }
+
+    html,body { height:100%; }
+    body {
+      font-family: 'Press Start 2P', monospace;
+      background: linear-gradient(#0b1020, #0b1226);
+      color: #e6eef8;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Stage */
+    .stage {
+      position: relative;
+      height: 420px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.02) 0%, rgba(255,255,255,0.01) 100%), repeating-linear-gradient(0deg, rgba(255,255,255,0.01) 0 2px, transparent 2px 8px);
+      border: 6px solid var(--pixel-border);
+      box-shadow: 0 12px 40px rgba(2,6,23,0.7);
+      overflow: hidden;
+    }
+
+    /* Floor strip */
+    .floor {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 40px; /* reduced floor height for better visibility */
+      background: linear-gradient(180deg, #0f1724, #111827); /* dark slate/wood tone */
+      border-top: 2px solid #0b1226;
+      display:flex;
+      align-items:flex-end;
+      justify-content:center;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    /* Player Avatar */
+    #player {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      transition: left 1s ease-in-out;
+      width: 96px; /* increased avatar size */
+      height: 96px;
+      image-rendering: pixelated;
+      border: 3px solid #0b1226;
+      background: rgba(255,255,255,0.02);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      z-index: 40; /* ensure avatar is in front */
+    }
+
+    /* Emoji objects (sprites) */
+    .obj {
+      position: absolute;
+      bottom: 72px; /* raised so emojis are fully visible and not cut off */
+      transform: translateX(-50%);
+      font-size: 3.5rem;
+      width: 96px;
+      height: 96px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      text-align:center;
+      cursor: pointer;
+      user-select: none;
+      transition: transform .15s ease, filter .15s;
+      border: none; /* removed borders */
+      background: transparent; /* no backgrounds so emojis are free-standing */
+      box-shadow: none;
+      z-index: 30;
+      text-shadow: 0 6px 12px rgba(0,0,0,0.6);
+    }
+    .obj:hover { transform: translateX(-50%) translateY(-8px) scale(1.02); filter: drop-shadow(0 8px 18px rgba(0,0,0,0.6)); }
+    .obj:active { transform: translateX(-50%) translateY(-6px) scale(.98); }
+
+    /* Hover glows for different types */
+    .glow-blue:hover { box-shadow: 0 6px 18px rgba(59,130,246,0.35), 0 0 18px rgba(59,130,246,0.15) }
+    .glow-purple:hover { box-shadow: 0 6px 18px rgba(124,58,237,0.35), 0 0 18px rgba(124,58,237,0.15) }
+    .glow-green:hover { box-shadow: 0 6px 18px rgba(34,197,94,0.35), 0 0 18px rgba(34,197,94,0.15) }
+    .glow-yellow:hover { box-shadow: 0 6px 18px rgba(250,204,21,0.35), 0 0 18px rgba(250,204,21,0.12) }
+
+    /* Tooltip */
+    .tooltip {
+      position: absolute;
+      bottom: 120px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #071029;
+      color: #bfe9ff;
+      padding: 6px 8px;
+      font-size: 10px;
+      border: 2px solid #0f172a;
+      display: none;
+      white-space: nowrap;
+    }
+    .obj:hover .tooltip { display: block; }
+
+    /* HUD */
+    .hud {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      top: 12px;
+      width: min(1100px, calc(100% - 40px));
+      background: var(--hud-bg);
+      border: 4px solid var(--pixel-border);
+      padding: 12px;
+      z-index: 60;
+      display:flex;
+      gap:12px;
+      align-items:center;
+      justify-content:space-between;
+    }
+    .stat {
+      width: 23%;
+    }
+    .stat-label {
+      font-size: 10px;
+      color: #cfeeff;
+      margin-bottom: 6px;
+    }
+    .bar {
+      height: 18px;
+      background: #06111a;
+      border: 2px solid #081423;
+      display:block;
+      position: relative;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height:100%;
+      background: repeating-linear-gradient(90deg, rgba(255,255,255,0.06) 0 6px, rgba(0,0,0,0.02) 6px 12px), linear-gradient(90deg,#3b82f6,#06b6d4);
+      width: 0%;
+      transition: width .6s linear;
+      box-sizing: border-box;
+    }
+    .bar-retro { border-radius: 0; }
+
+    /* Pixel-y headings */
+    h1.title { font-size: 14px; color: #9be0ff; }
+
+    /* Game log / score panel */
+    .panel {
+      background: rgba(255,255,255,0.02);
+      border: 4px solid rgba(0,0,0,0.6);
+      padding: 12px;
+    }
+
+    /* small responsive tweaks */
+    @media (max-width: 800px) {
+      .hud { flex-direction: column; gap:8px; padding:10px; top:8px; }
+      .stat { width:100%; }
+      #player { width:72px; height:72px; }
+      .obj { width:72px; height:72px; font-size:3rem; }
+      .stage { height:350px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- HUD -->
+  <div class="hud">
+    <div>
+      <div class="title">FINAL HAFTASI — PIXEL MODE</div>
+      <div class="text-xs text-white/60">Gün {{ day }} / 7</div>
+    </div>
+
+    <div class="stat">
+      <div class="stat-label">NOT ORTALAMASI (GPA): <strong>{{ gpa|round(0) }}</strong></div>
+      <div class="bar bar-retro" aria-hidden="true"><div class="bar-fill" id="bar-gpa" style="width: {{ gpa_pct }}%"></div></div>
+    </div>
+
+    <div class="stat">
+      <div class="stat-label">ENERJİ: <strong>{{ energy|round(0) }}</strong></div>
+      <div class="bar bar-retro"><div class="bar-fill" id="bar-energy" style="width: {{ energy_pct }}%; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 6px, rgba(0,0,0,0.02) 6px 12px), linear-gradient(90deg,#f97316,#f59e0b);"></div></div>
+    </div>
+
+    <div class="stat">
+      <div class="stat-label">AKIL SAĞLIĞI: <strong>{{ sanity|round(0) }}</strong></div>
+      <div class="bar bar-retro"><div class="bar-fill" id="bar-sanity" style="width: {{ sanity_pct }}%; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 6px, rgba(0,0,0,0.02) 6px 12px), linear-gradient(90deg,#a78bfa,#fb7185);"></div></div>
+    </div>
+
+    <div class="stat" style="width:16%;">
+      <div class="stat-label">BAKİYE: <strong>{{ money|round(0) }} TL</strong></div>
+      <div class="bar bar-retro"><div class="bar-fill" id="bar-money" style="width: {{ money_pct }}%; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 6px, rgba(0,0,0,0.02) 6px 12px), linear-gradient(90deg,#06b6d4,#14b8a6);"></div></div>
+    </div>
+  </div>
+
+  <main class="max-w-5xl mx-auto p-6 mt-24">
+    <section class="stage" role="application" aria-label="Oyun sahnesi">
+
+
+      <!-- Player Avatar (DiceBear) - selected by stats -->
+      {% if sanity < 30 %}
+        {% set avatar_url = "https://api.dicebear.com/9.x/notionists/svg?seed=Felix&brows=variant12&mouth=variant24" %}
+      {% elif energy < 30 %}
+        {% set avatar_url = "https://api.dicebear.com/9.x/notionists/svg?seed=Dozy&eyes=variant8&mouth=variant18" %}
+      {% else %}
+        {% set avatar_url = "https://api.dicebear.com/9.x/notionists/svg?seed=Mert&accessories=glasses&mouth=variant6" %}
+      {% endif %}
+
+      <div id="player" aria-hidden="true" title="Sen">
+        <img src="{{ avatar_url }}" alt="oyuncu" style="width:84px;height:84px;object-fit:cover;border:0;">
+      </div>
+
+      <!-- Interactive objects (emojis) positioned absolutely -->
+      <!-- Bed (10%) -->
+      <a href="{{ url_for('action', action_name='sleep') }}" class="obj glow-purple" id="obj-bed" data-left="10" data-action="/action/sleep" style="left:10%" aria-label="Yatak">
+        <span class="tooltip">Yatak — Uyu (Günü Bitir)</span>
+        <div>🛌</div>
+      </a>
+
+      <!-- Desk (30%) -->
+      <a href="{{ url_for('action', action_name='study') }}" class="obj glow-blue" id="obj-desk" data-left="30" data-action="/action/study" style="left:30%" aria-label="Çalışma Masası">
+        <span class="tooltip">Çalışma Masası — Ders Çalış</span>
+        <div>📚</div>
+      </a>
+
+      <!-- Kitchen (70%) -->
+      <a href="{{ url_for('action', action_name='eat_noodle') }}" class="obj glow-green" id="obj-kitchen" data-left="70" data-action="/action/eat_noodle" style="left:70%" aria-label="Mini Buzdolabı">
+        <span class="tooltip">Mini Buzdolabı — Noodle Ye</span>
+        <div>🍜</div>
+      </a>
+
+      <!-- Lounge (90%) -->
+      <a href="{{ url_for('action', action_name='play_cards') }}" class="obj glow-yellow" id="obj-lounge" data-left="90" data-action="/action/play_cards" style="left:90%" aria-label="Sosyalleşme Alanı">
+        <span class="tooltip">Sosyalleşme — Arkadaşlarla Batak</span>
+        <div>🃏</div>
+      </a>
+
+      <!-- Floor -->
+      <div class="floor" aria-hidden="true"></div>
+    </section>
+
+    <!-- Bottom panels: Game Log + High Scores -->
+    <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div style="font-size:12px;color:#bfe9ff">OYUN GÜNLÜĞÜ</div>
+          <div style="font-size:11px;color:#98f6ff">Yeni mesajlar yukarıda</div>
+        </div>
+        <div style="max-height:220px; overflow:auto; font-size:10px; color:#cfeeff; line-height:1.6;">
+          {% for entry in log %}
+            <div>• {{ entry }}</div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div style="font-size:12px;color:#bfe9ff;margin-bottom:8px;">HIGH SCORES</div>
+        <table style="width:100%; font-size:10px; color:#cfeeff;">
+          <thead style="color:#98f6ff; font-size:10px;">
+            <tr><th class="text-left">İsim</th><th class="text-left">Puan</th><th class="text-right">Tarih</th></tr>
+          </thead>
+          <tbody style="margin-top:8px;">
+            {% for name, score, date in top_scores %}
+              <tr style="border-top:1px dashed rgba(255,255,255,0.03)"><td>{{ name }}</td><td>{{ score }}</td><td style="text-align:right;color:#9be0ff;font-size:9px">{{ date }}</td></tr>
+            {% else %}
+              <tr><td colspan="3" style="color:#9be0ff">Henüz skor yok</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal on Game Over / Win (preserve existing flow) -->
+  {% if game_over or game_win %}
+    <div class="fixed inset-0 flex items-center justify-center z-50">
+      <div class="absolute inset-0 bg-black/60"></div>
+      <div style="position:relative; width:90%; max-width:420px; background:rgba(8,10,18,0.95); border:6px solid #02040a; padding:18px; z-index:70;">
+        <h2 style="color:#9be0ff; font-size:12px; margin-bottom:8px;">{{ 'Tebrikler!' if game_win else 'Oof...' }}</h2>
+        <p style="color:#cfeeff; font-size:10px; margin-bottom:12px;">
+          {% if game_win %}Hafta bitti — hayatta kaldın 🎉{% else %}Maalesef oyun bitti. Yine deneriz!{% endif %}<br>
+          Son puanın: <strong style="color:#98f6ff">{{ final_score }}</strong>
+        </p>
+
+        {% if not saved %}
+          <form method="post" style="display:flex;gap:8px;flex-direction:column;">
+            <label style="font-size:9px;color:#9be0ff">İsim (skoru kaydet):</label>
+            <input type="text" name="name" required style="padding:8px;border:2px solid #071029;background:#071029;color:#bfe9ff;font-family:'Press Start 2P',monospace;font-size:10px;">
+            <div style="display:flex;justify-content:flex-end;gap:8px;">
+              <a href="{{ url_for('reset') }}" style="padding:8px 12px;background:#b91c1c;color:#fff;">Yeniden Oyna</a>
+              <button type="submit" style="padding:8px 12px;background:#0b6cff;color:#fff;border:none">Kaydet</button>
+            </div>
+          </form>
+        {% else %}
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:#8ef6a6">Skor kaydedildi ✅</span>
+            <a href="{{ url_for('reset') }}" style="padding:8px 12px;background:#0b6cff;color:#fff;">Yeniden Oyna</a>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- JS: movement & interaction -->
+  <script>
+    (function(){
+      const player = document.getElementById('player');
+      const objects = document.querySelectorAll('.obj');
+      const gameOver = {{ 'true' if game_over else 'false' }};
+      const gameWin = {{ 'true' if game_win else 'false' }};
+
+      function disableClicksIfEnded() {
+        if (gameOver || gameWin) {
+          objects.forEach(o => { o.style.pointerEvents = 'none'; o.style.opacity = '0.5'; });
+        }
+      }
+      disableClicksIfEnded();
+
+      objects.forEach(obj => {
+        obj.addEventListener('click', function(e){
+          if (gameOver || gameWin) {
+            e.preventDefault();
+            return;
+          }
+          // Prevent immediate navigation
+          e.preventDefault();
+
+          // get desired left position (percent)
+          const leftPercent = obj.getAttribute('data-left');
+          const actionUrl = obj.getAttribute('data-action') || obj.href;
+
+          // Move player
+          player.style.left = leftPercent + '%';
+
+          // small visual feedback: pulse the object
+          obj.style.transform = 'translateX(-50%) translateY(-6px) scale(1.02)';
+          setTimeout(() => { obj.style.transform = 'translateX(-50%)'; }, 850);
+
+          // Wait 1 second then navigate to the action URL
+          setTimeout(() => {
+            window.location.href = actionUrl;
+          }, 1000);
+        });
+      });
+
+      // Nice little effect: make player bounce if energy high
+      const energy = {{ energy|default(0) }};
+      if (energy > 70) {
+        player.animate([
+          { transform: 'translateX(-50%) translateY(0)' },
+          { transform: 'translateX(-50%) translateY(-6px)' },
+          { transform: 'translateX(-50%) translateY(0)' }
+        ], { duration: 900, iterations: Infinity });
+      }
+
+      // set focus for keyboard accessibility (optional: let arrows move left/right and press Enter to interact with nearest)
+      // (Not implemented fully to keep logic simple and consistent with original actions)
+    })();
+  </script>
+</body>
+</html>
